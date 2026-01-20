@@ -75,16 +75,22 @@ __hookbook_call_each() {
   [[ "$(uname -s)" == "Darwin" ]] && {
     __dev_null_major="$(/usr/bin/stat -f "%Hr" "/dev/null")"
     __stat_stderr='/usr/bin/stat -f "%Hr" /dev/fd/2'
+    __readlink_stderr='readlink /dev/fd/2'
   } || {
     __dev_null_major="$(stat -c "%t" /dev/null)"
-    __stat_stderr='stat -c "%t" "$(readlink -f "/dev/fd/2")"'
+    __stat_stderr='stat -c "%t"'
+    __readlink_stderr='readlink -f /dev/fd/2'
   }
   \eval "__hookbook_debug_handler() {
     [[ \"\${BASH_COMMAND}\" == \"\${PROMPT_COMMAND}\" ]] && \\return
-    [[ \"\$(${__stat_stderr})\" == \"${__dev_null_major}\" ]] && \\return
+    \local __stderr_target
+    __stderr_target=\"\$(${__readlink_stderr} 2>/dev/null)\"
+    # Skip stat for transient pipes/sockets that cause race conditions
+    [[ \"\$__stderr_target\" =~ /proc/[0-9]+/fd/(pipe|socket): ]] && \\return
+    [[ \"\$(${__stat_stderr} \"\$__stderr_target\" 2>/dev/null)\" == \"${__dev_null_major}\" ]] && \\return
     __hookbook_call_each preexec \"\${__hookbook_functions[@]}\"
   }"
-  \unset __stat_stderr __dev_null_major
+  \unset __stat_stderr __readlink_stderr __dev_null_major
 
   __hookbook_debug_trap() {
     # $1 is ignored; we only send it so that the last argument of the last
